@@ -289,7 +289,10 @@ def build_report(
     _add_crypto(known, paid, crypto or [], include_users=extra == 0)
     local_now = moment.astimezone(ZONE)
     periods = {}
-    supplied = official if isinstance(official, dict) else {}
+    # Crypto Pay's own totals were a safety net while the ledger was a file Vercel wiped.
+    # With Supabase every order is stored with its date; the totals would only push
+    # orders into today's bar and leave their real days at zero.
+    supplied = official if isinstance(official, dict) and not supabase_ready() else {}
     for name in PERIODS:
         periods[name] = _apply_official(
             _period(name, known, paid, extra, local_now),
