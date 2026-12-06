@@ -26,6 +26,12 @@ from shop.tokens import telegram_bot_token
 class handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         query = parse_qs(urlparse(self.path).query)
+        if query.get("ping"):
+            # Daily Vercel cron: one small query keeps the free Supabase project from pausing.
+            from shop.stats import storage_health
+
+            self._send(200, storage_health())
+            return
         if query.get("setup") or query.get("check"):
             self._send(200, setup_webhook(apply=bool(query.get("setup"))))
             return

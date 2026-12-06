@@ -41,6 +41,16 @@ class FakeApi:
         self.calls.append(("set_menu_button", url))
 
 
+class KeepAliveTests(unittest.TestCase):
+    def test_vercel_cron_pings_the_stats_storage_daily(self):
+        import json
+
+        config = json.loads((Path(__file__).parents[1] / "vercel.json").read_text())
+        self.assertEqual(config["crons"], [{"path": "/api/telegram?ping=1", "schedule": "17 6 * * *"}])
+        source = (Path(__file__).parents[1] / "api" / "telegram.py").read_text()
+        self.assertIn('query.get("ping")', source)
+
+
 class SetupTests(unittest.TestCase):
     def setUp(self):
         self.saved = {k: os.environ.get(k) for k in ("WEBAPP_URL", "TELEGRAM_WEBHOOK_SECRET", "ADMIN_TELEGRAM_ID")}

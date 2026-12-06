@@ -7,6 +7,9 @@
     {"source": "/admin", "destination": "/admin.html"},
     {"source": "/privacy", "destination": "/privacy.html"}
   ],
+  "crons": [
+    {"path": "/api/telegram?ping=1", "schedule": "17 6 * * *"}
+  ],
   "functions": {
     "api/**/*.py": {
       "includeFiles": "shop/**"

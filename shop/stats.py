@@ -666,7 +666,7 @@ def _rpc(name: str, params: dict):
 def _post_json(url: str, headers: dict, body: dict) -> tuple[int, object]:
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
+        with urllib.request.urlopen(request, timeout=4) as response:
             raw = response.read(5_000_000)
             return response.status, json.loads(raw.decode()) if raw.strip() else None
     except urllib.error.HTTPError as exc:
