@@ -108,13 +108,16 @@ def remember_invoice(
     kind: str | None = None,
     quantity: object = None,
     recipient: str | None = None,
+    paid_at: object = None,
 ) -> None:
     text = _invoice_id(invoice_id)
     price = _amount(amount)
     if not text or price is None:
         return
     uid = _user_id(user_id)
-    now = _iso(datetime.now(timezone.utc))
+    current = datetime.now(timezone.utc)
+    when = _parse_time(paid_at) if paid_at is not None else None
+    now = _iso(min(when, current) if when else current)
     origin = source if source in {"card", "cryptobot"} else "cryptobot"
     product = kind if kind in {"stars", "premium"} else None
     count = _count(quantity) or None
@@ -131,6 +134,7 @@ def remember_invoice(
                 "p_kind": product,
                 "p_quantity": count,
                 "p_recipient": who,
+                "p_paid_at": now if paid and when else None,
             },
         )
         return
@@ -157,6 +161,23 @@ def remember_invoice(
                 )
             elif uid and row["user_id"] is None:
                 conn.execute("UPDATE orders SET user_id = ? WHERE id = ?", (uid, text))
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def close_order(invoice_id: object, status: str) -> None:
+    """Mark an unpaid order as expired or failed, so it is not checked again."""
+    text = _invoice_id(invoice_id)
+    if not text or status not in {"expired", "failed"}:
+        return
+    if supabase_ready():
+        _rpc("shop_close_order", {"p_id": text, "p_status": status})
+        return
+    with _LOCK:
+        conn = _connect()
+        try:
+            conn.execute("UPDATE orders SET status = ? WHERE id = ? AND status = 'created'", (status, text))
             conn.commit()
         finally:
             conn.close()
