@@ -363,7 +363,7 @@ def _note_invoice(invoice_id: object, order: dict, source: str, *, paid: bool) -
 
 
 def stat_response(body: dict) -> tuple[int, dict]:
-    from shop.stats import build_report, is_admin, load_state, unpack_snapshot
+    from shop.stats import build_report, is_admin, load_state, supabase_ready, unpack_snapshot
 
     if not isinstance(body, dict):
         raise ShopError("bad_request", "JSON должен быть объектом.", 400)
@@ -393,7 +393,8 @@ def stat_response(body: dict) -> tuple[int, dict]:
             crypto = _crypto_history(client)
         except ShopError:
             crypto = []
-        official = _official_stats(client)
+        if not supabase_ready():
+            official = _official_stats(client)
     return 200, build_report(users, orders, crypto=crypto, snapshot=snapshot, official=official)
 
 

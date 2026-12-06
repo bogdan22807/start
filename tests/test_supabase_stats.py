@@ -72,6 +72,23 @@ class SupabaseStorageTests(unittest.TestCase):
             self.assertFalse(stats.supabase_ready())
 
 
+class SupabaseReportTests(unittest.TestCase):
+    def test_orders_stay_on_their_own_days_when_supabase_keeps_them(self):
+        orders = [
+            {"id": "a", "user_id": 1, "amount": "0.94", "status": "paid", "paid_at": "2026-11-08T08:17:33+00:00", "kind": "stars", "quantity": 50, "source": "card"},
+            {"id": "b", "user_id": 1, "amount": "1.88", "status": "paid", "paid_at": "2026-11-11T18:32:35+00:00", "kind": "stars", "quantity": 100, "source": "card"},
+        ]
+        official = {"30": {"unique_users_count": 9, "paid_invoice_count": 7, "volume": "50.00"}}
+        with mock.patch.dict(os.environ, ENV):
+            report = stats.build_report([], orders, official=official, now=datetime(2026, 12, 6, 23, 5, tzinfo=timezone.utc))
+        month = report["periods"]["30"]
+        self.assertEqual(month["orders"], 2)
+        self.assertEqual(month["sum"], "2.82")
+        days = {point["label"]: point["sum"] for point in month["points"] if point["orders"]}
+        self.assertEqual(days, {"08.11": "0.94", "11.11": "1.88"})
+        self.assertEqual(month["points"][-1]["orders"], 0)
+
+
 class AdminTests(unittest.TestCase):
     def test_username_is_case_insensitive(self):
         with mock.patch.dict(os.environ, {"ADMIN_TELEGRAM_ID": ""}):

@@ -337,7 +337,7 @@
       let html = '<line x1="0" x2="' + width + '" y1="' + (height - bottom + 0.5) + '" y2="' + (height - bottom + 0.5) + '"/>';
       list.forEach((p, i) => {
         const value = Number(p.sum) || 0;
-        const h = max > 0 ? Math.max(value > 0 ? 3 : 2, (height - bottom - 8) * value / max) : 2;
+        const h = max > 0 ? Math.max(value > 0 ? 10 : 2, (height - bottom - 8) * value / max) : 2;
         const x = i * (barW + gap);
         const y = height - bottom - h;
         html += '<rect class="bar' + (value > 0 ? "" : " empty") + '" data-i="' + i + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(4, barW / 2).toFixed(1) + '"/>';
