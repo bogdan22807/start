@@ -128,3 +128,50 @@ class ReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CardReconcileTests(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, ENV)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_unpaid_card_orders_are_checked_with_monobank(self):
+        from shop.checkout import reconcile_card_orders
+
+        class Mono:
+            def get_invoice(self, invoice_id):
+                return {
+                    "big": {"status": "success", "modifiedDate": "2026-11-07T16:31:02Z"},
+                    "old": {"status": "expired"},
+                    "slow": {"status": "processing"},
+                }[invoice_id]
+
+        orders = [
+            {"id": "big", "source": "card", "status": "created", "amount": "140.63", "kind": "stars", "quantity": 7500, "user_id": 5, "created_at": "2026-11-07T16:29:40+00:00"},
+            {"id": "old", "source": "card", "status": "created", "amount": "1.88", "created_at": "2026-11-07T13:33:13+00:00"},
+            {"id": "slow", "source": "card", "status": "created", "amount": "0.94", "created_at": "2026-11-06T10:00:00+00:00"},
+            {"id": "crypto", "source": "cryptobot", "status": "created", "amount": "0.94"},
+        ]
+        calls = []
+
+        def post(url, headers, body):
+            calls.append((url.rsplit("/", 1)[-1], body))
+            return 200, None
+
+        with mock.patch.object(stats, "_post_json", post):
+            found = reconcile_card_orders(orders, monobank=Mono())
+        self.assertEqual(found, 1)
+        paid = dict(calls)["shop_remember_invoice"]
+        self.assertEqual(paid["p_id"], "big")
+        self.assertTrue(paid["p_paid"])
+        self.assertEqual(paid["p_quantity"], 7500)
+        self.assertEqual(paid["p_paid_at"], "2026-11-07T16:31:02+00:00")
+        self.assertEqual(dict(calls)["shop_close_order"], {"p_id": "old", "p_status": "expired", "p_secret": "s" * 40})
+        self.assertEqual([o["status"] for o in orders], ["paid", "expired", "created", "created"])
+        report = stats.build_report([], orders, now=datetime(2026, 12, 6, 23, 5, tzinfo=timezone.utc))
+        days = {p["label"]: p["sum"] for p in report["periods"]["all"]["points"] if p["orders"]}
+        self.assertEqual(days, {"07.11": "140.63"})
+        self.assertEqual(report["periods"]["all"]["stars"], 7500)

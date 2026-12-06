@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import json
 import os
+import time
 import re
 from decimal import Decimal, ROUND_HALF_UP
 from urllib.parse import parse_qs
@@ -384,6 +385,7 @@ def stat_response(body: dict) -> tuple[int, dict]:
 
     remember_user(profile["id"], profile.get("username") or "")
     users, orders = load_state()
+    reconcile_card_orders(orders)
     crypto: list[dict] = []
     official: dict = {}
     crypto_token = os.environ.get("CRYPTO_PAY_TOKEN", "").strip()
@@ -396,6 +398,63 @@ def stat_response(body: dict) -> tuple[int, dict]:
         if not supabase_ready():
             official = _official_stats(client)
     return 200, build_report(users, orders, crypto=crypto, snapshot=snapshot, official=official)
+
+
+CARD_FINAL = {"failure": "failed", "reversed": "failed", "expired": "expired"}
+
+
+def reconcile_card_orders(orders: list[dict], *, monobank: Monobank | None = None, budget: float = 4.0, limit: int = 20) -> int:
+    """Ask Monobank about card orders still marked unpaid.
+
+    A Monobank webhook that never arrived (or arrived while the statistics
+    database was down) leaves a paid order looking unpaid. Paid ones are
+    stored with Monobank's own payment time; expired or declined ones are
+    closed so they are not asked about again. Nothing is delivered here.
+    """
+    from shop.stats import close_order, remember_invoice
+
+    waiting = [
+        item for item in orders
+        if isinstance(item, dict) and item.get("source") == "card" and item.get("status") == "created" and item.get("id")
+    ]
+    if not waiting:
+        return 0
+    if monobank is None:
+        token = monobank_token()
+        if not token:
+            return 0
+        monobank = Monobank(token)
+    waiting.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+    started = time.monotonic()
+    found = 0
+    for item in waiting[:limit]:
+        if time.monotonic() - started > budget:
+            break
+        try:
+            invoice = monobank.get_invoice(str(item["id"]))
+        except Exception:
+            continue
+        status = str(invoice.get("status") or "")
+        if status == "success":
+            paid_at = invoice.get("modifiedDate") or invoice.get("createdDate")
+            remember_invoice(
+                item["id"],
+                user_id=item.get("user_id"),
+                amount=item.get("amount"),
+                source="card",
+                paid=True,
+                kind=item.get("kind"),
+                quantity=item.get("quantity"),
+                recipient=item.get("recipient"),
+                paid_at=paid_at,
+            )
+            item["status"] = "paid"
+            item["paid_at"] = paid_at or item.get("created_at")
+            found += 1
+        elif status in CARD_FINAL:
+            close_order(item["id"], CARD_FINAL[status])
+            item["status"] = CARD_FINAL[status]
+    return found
 
 
 def _crypto_history(client: CryptoPay) -> list[dict]:
